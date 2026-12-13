@@ -45,6 +45,35 @@ export function validateHabit(input: HabitInput): HabitErrors {
   return errors;
 }
 
+// ---- 12-hour (AM/PM) helpers ----
+// We always STORE time as 24-hour "HH:MM" (easy to sort, schedule, and
+// validate in the database later). The screen shows and accepts 12-hour
+// time with AM/PM, and these helpers convert between the two.
+export type Period = 'AM' | 'PM';
+
+const TIME_12H_PATTERN = /^(0?[1-9]|1[0-2]):([0-5]\d)$/;
+
+// "8:30" + "PM" -> "20:30". Returns null if the text isn't a valid 12-hour time.
+export function to24Hour(time12: string, period: Period): string | null {
+  const match = TIME_12H_PATTERN.exec(time12.trim());
+  if (!match) return null;
+  let hour = Number(match[1]) % 12; // 12 AM is midnight (0), 12 PM is noon
+  if (period === 'PM') hour += 12;
+  return `${String(hour).padStart(2, '0')}:${match[2]}`;
+}
+
+// "20:30" -> { time: "8:30", period: "PM" }
+export function to12Hour(time24: string): { time: string; period: Period } {
+  const [h, m] = time24.split(':').map(Number);
+  return { time: `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`, period: h < 12 ? 'AM' : 'PM' };
+}
+
+// "20:30" -> "8:30 PM", for showing on screen.
+export function formatTime(time24: string): string {
+  const { time, period } = to12Hour(time24);
+  return `${time} ${period}`;
+}
+
 // Human-friendly frequency text, e.g. "Every day" or "Mon, Wed, Fri".
 export function describeDays(days: number[]): string {
   if (days.length === 7) return 'Every day';

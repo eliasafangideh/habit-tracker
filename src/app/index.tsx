@@ -2,7 +2,7 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
-import { Habit, describeDays } from '../lib/habit';
+import { Habit, describeDays, formatTime } from '../lib/habit';
 import { loadHabits } from '../lib/storage';
 
 export default function HabitListScreen() {
@@ -40,7 +40,7 @@ export default function HabitListScreen() {
             <Pressable style={styles.card}>
               <Text style={styles.name}>{item.name}</Text>
               <Text style={styles.meta}>
-                {describeDays(item.days)} · {item.reminderTime}
+                {describeDays(item.days)} · {formatTime(item.reminderTime)}
               </Text>
             </Pressable>
           </Link>

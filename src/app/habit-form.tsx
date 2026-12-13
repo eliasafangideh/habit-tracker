@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { ALL_DAYS, DAY_LABELS, HabitErrors, NAME_MAX_LENGTH, validateHabit } from '../lib/habit';
+import { ALL_DAYS, DAY_LABELS, HabitErrors, NAME_MAX_LENGTH, Period, to12Hour, to24Hour, validateHabit } from '../lib/habit';
 import { addHabit, deleteHabit, getHabit, updateHabit } from '../lib/storage';
 import { cancelHabitReminders, ensureNotificationPermission, scheduleHabitReminders } from '../lib/notifications';
 
@@ -13,7 +13,9 @@ export default function HabitFormScreen() {
 
   const [name, setName] = useState('');
   const [days, setDays] = useState<number[]>(ALL_DAYS);
-  const [reminderTime, setReminderTime] = useState('08:00');
+  // What the user types, in 12-hour form (e.g. "8:00"), plus the AM/PM choice.
+  const [reminderTime, setReminderTime] = useState('8:00');
+  const [period, setPeriod] = useState<Period>('AM');
   const [errors, setErrors] = useState<HabitErrors>({});
   const [saving, setSaving] = useState(false);
 
@@ -24,7 +26,9 @@ export default function HabitFormScreen() {
       if (!habit) return router.back();
       setName(habit.name);
       setDays(habit.days);
-      setReminderTime(habit.reminderTime);
+      const { time, period } = to12Hour(habit.reminderTime);
+      setReminderTime(time);
+      setPeriod(period);
     });
   }, [id, isEditing]);
 
@@ -33,8 +37,11 @@ export default function HabitFormScreen() {
   }
 
   async function handleSave() {
-    const input = { name, days, reminderTime };
+    // Convert to 24-hour for storage. An invalid time becomes '' so the
+    // validator flags it, and we show a 12-hour friendly message instead.
+    const input = { name, days, reminderTime: to24Hour(reminderTime, period) ?? '' };
     const found = validateHabit(input);
+    if (found.reminderTime) found.reminderTime = 'Enter a time like 8:00 or 12:30, then pick AM or PM.';
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
@@ -121,15 +128,22 @@ export default function HabitFormScreen() {
       </View>
       {errors.days && <Text style={styles.error}>{errors.days}</Text>}
 
-      <Text style={styles.label}>Reminder time (24-hour)</Text>
-      <TextInput
-        style={styles.input}
-        value={reminderTime}
-        onChangeText={setReminderTime}
-        placeholder="08:00"
-        keyboardType="numbers-and-punctuation"
-        maxLength={5}
-      />
+      <Text style={styles.label}>Reminder time</Text>
+      <View style={styles.timeRow}>
+        <TextInput
+          style={[styles.input, styles.timeInput]}
+          value={reminderTime}
+          onChangeText={setReminderTime}
+          placeholder="8:00"
+          keyboardType="numbers-and-punctuation"
+          maxLength={5}
+        />
+        {(['AM', 'PM'] as const).map((p) => (
+          <Pressable key={p} style={[styles.chip, period === p && styles.chipOn]} onPress={() => setPeriod(p)}>
+            <Text style={[styles.chipText, period === p && styles.chipTextOn]}>{p}</Text>
+          </Pressable>
+        ))}
+      </View>
       {errors.reminderTime && <Text style={styles.error}>{errors.reminderTime}</Text>}
 
       <Pressable style={[styles.button, saving && styles.disabled]} onPress={handleSave} disabled={saving}>
@@ -152,6 +166,8 @@ const styles = StyleSheet.create({
   hint: { fontSize: 12, color: '#888', marginTop: 4, alignSelf: 'flex-end' },
   error: { color: '#c62828', marginTop: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  timeInput: { width: 100 },
   chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: '#d0d4da' },
   chipOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
   chipText: { color: '#333' },
