@@ -22,6 +22,10 @@ export default function HabitListScreen() {
   return (
     <View style={styles.container}>
       <FlatList
+        // On newer iOS the header is see-through and the list starts underneath it.
+        // "automatic" tells iOS to push the list down so the first habit isn't
+        // hidden behind the header (that's why it only showed after a swipe).
+        contentInsetAdjustmentBehavior="automatic"
         data={habits}
         keyExtractor={(h) => h.id}
         contentContainerStyle={habits.length === 0 ? styles.center : styles.list}
