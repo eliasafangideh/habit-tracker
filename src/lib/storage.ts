@@ -33,7 +33,7 @@ function clean(input: HabitInput): HabitInput {
   };
 }
 
-export async function addHabit(input: HabitInput): Promise<void> {
+export async function addHabit(input: HabitInput): Promise<Habit> {
   const habits = await loadHabits();
   const habit: Habit = {
     ...clean(input),
@@ -42,11 +42,15 @@ export async function addHabit(input: HabitInput): Promise<void> {
     createdAt: new Date().toISOString(),
   };
   await saveHabits([...habits, habit]);
+  return habit;
 }
 
-export async function updateHabit(id: string, input: HabitInput): Promise<void> {
+// Returns the updated habit, or undefined if no habit has that id.
+export async function updateHabit(id: string, input: HabitInput): Promise<Habit | undefined> {
   const habits = await loadHabits();
-  await saveHabits(habits.map((h) => (h.id === id ? { ...h, ...clean(input) } : h)));
+  const updated = habits.map((h) => (h.id === id ? { ...h, ...clean(input) } : h));
+  await saveHabits(updated);
+  return updated.find((h) => h.id === id);
 }
 
 export async function deleteHabit(id: string): Promise<void> {

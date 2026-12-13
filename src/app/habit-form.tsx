@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { ALL_DAYS, DAY_LABELS, HabitErrors, NAME_MAX_LENGTH, validateHabit } from '../lib/habit';
 import { addHabit, deleteHabit, getHabit, updateHabit } from '../lib/storage';
+import { cancelHabitReminders, ensureNotificationPermission, scheduleHabitReminders } from '../lib/notifications';
 
 export default function HabitFormScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -38,14 +39,34 @@ export default function HabitFormScreen() {
     if (Object.keys(found).length > 0) return;
 
     setSaving(true);
+    let habit;
     try {
-      if (isEditing) await updateHabit(id, input);
-      else await addHabit(input);
-      router.back();
+      habit = isEditing ? await updateHabit(id, input) : await addHabit(input);
     } catch {
       Alert.alert('Could not save', 'Something went wrong saving your habit. Please try again.');
       setSaving(false);
+      return;
     }
+
+    // The habit is saved. Now set up its reminders. If this part fails we
+    // still keep the habit, and just tell the user reminders are off.
+    const goBack = [{ text: 'OK', onPress: () => router.back() }];
+    try {
+      const allowed = await ensureNotificationPermission();
+      if (!allowed) {
+        Alert.alert(
+          'Reminders are off',
+          'Your habit was saved, but notifications are not allowed. You can turn them on in Settings.',
+          goBack
+        );
+        return;
+      }
+      if (habit) await scheduleHabitReminders(habit);
+    } catch {
+      Alert.alert('Reminder not set', 'Your habit was saved, but the reminder could not be scheduled.', goBack);
+      return;
+    }
+    router.back();
   }
 
   function handleDelete() {
@@ -57,6 +78,7 @@ export default function HabitFormScreen() {
         style: 'destructive',
         onPress: async () => {
           await deleteHabit(id);
+          await cancelHabitReminders(id).catch(() => {}); // a leftover reminder is harmless
           router.back();
         },
       },
