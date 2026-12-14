@@ -6,6 +6,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 // Text-to-speech: the phone's built-in voice reads text out loud.
 import * as Speech from 'expo-speech';
+// Controls how the app's sound behaves (e.g. whether it obeys the silent switch).
+import { setAudioModeAsync } from 'expo-audio';
 import { findMissedYesterday, loadCheckins, markToughLoveSeen, toggleCheckin, yesterday } from '../lib/checkins';
 import { Habit } from '../lib/habit';
 import { loadHabits } from '../lib/storage';
@@ -34,6 +36,10 @@ export default function ToughLoveScreen() {
       const msg = buildToughLoveMessage(missed.map((h) => h.name));
       setMessage(msg);
       await markToughLoveSeen();
+      // iPhones mute app sounds when the ring/silent switch is on. This
+      // screen is meant to be heard, so ask iOS to play it anyway.
+      // (Like a video app, it still respects the volume buttons.)
+      await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
       speak(msg);
     })();
     // Stop talking if the screen closes mid-sentence.
