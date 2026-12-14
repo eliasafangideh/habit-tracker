@@ -6,6 +6,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { Habit } from './habit';
+import { pickQuotes } from './quotes';
 
 const ANDROID_CHANNEL_ID = 'habit-reminders';
 
@@ -50,39 +51,32 @@ export async function cancelHabitReminders(habitId: string): Promise<void> {
 
 // Replaces a habit's reminders with fresh ones that match its current
 // days and time. Safe to call after create AND after edit.
+//
+// We schedule one repeating weekly reminder per chosen day (even for
+// "every day" habits), so each weekday can carry a different
+// motivational quote. Quotes are reshuffled every time this runs.
 export async function scheduleHabitReminders(habit: Habit): Promise<void> {
   await cancelHabitReminders(habit.id);
 
   const [hour, minute] = habit.reminderTime.split(':').map(Number);
-  const content = {
-    title: habit.name,
-    body: 'Time for your habit. Keep the streak going!',
-    data: { habitId: habit.id },
-  };
-  const channelId = ANDROID_CHANNEL_ID;
+  const quotes = pickQuotes(habit.days.length);
 
-  if (habit.days.length === 7) {
-    // Every day: one repeating daily reminder.
-    await Notifications.scheduleNotificationAsync({
-      content,
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute, channelId },
-    });
-    return;
-  }
-
-  // Specific days: one repeating weekly reminder per chosen day.
   // Our days are 0 = Sunday ... 6 = Saturday, but the notification API
   // counts 1 = Sunday ... 7 = Saturday, so we add 1.
   await Promise.all(
-    habit.days.map((day) =>
+    habit.days.map((day, i) =>
       Notifications.scheduleNotificationAsync({
-        content,
+        content: {
+          title: habit.name,
+          body: quotes[i],
+          data: { habitId: habit.id },
+        },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
           weekday: day + 1,
           hour,
           minute,
-          channelId,
+          channelId: ANDROID_CHANNEL_ID,
         },
       })
     )
@@ -91,7 +85,8 @@ export async function scheduleHabitReminders(habit: Habit): Promise<void> {
 
 // Wipes all reminders and rebuilds them from the saved habits.
 // Run at app start so habits created before this feature (or any
-// reminders that got out of sync) end up correct.
+// reminders that got out of sync) end up correct. This also gives
+// you a fresh set of quotes each time you open the app.
 export async function resyncAllReminders(habits: Habit[]): Promise<void> {
   const allowed = (await Notifications.getPermissionsAsync()).granted;
   if (!allowed) return; // don't pop a permission prompt on launch
