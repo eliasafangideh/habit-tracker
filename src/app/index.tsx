@@ -10,21 +10,29 @@ import {
   isDone,
   isDueOn,
   loadCheckins,
-  toggleCheckin,
+  loadMisses,
+  setDayStatus,
+  DayStatus,
   toughLoveSeenToday,
 } from '../lib/checkins';
 
 export default function HabitListScreen() {
   const [habits, setHabits] = useState<Habit[] | null>(null);
   const [checkins, setCheckins] = useState<Checkins>({});
+  const [misses, setMisses] = useState<Checkins>({});
 
   // Reload whenever this screen comes back into view (e.g. after saving a habit).
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const [loadedHabits, loadedCheckins] = await Promise.all([loadHabits(), loadCheckins()]);
+        const [loadedHabits, loadedCheckins, loadedMisses] = await Promise.all([
+          loadHabits(),
+          loadCheckins(),
+          loadMisses(),
+        ]);
         setHabits(loadedHabits);
         setCheckins(loadedCheckins);
+        setMisses(loadedMisses);
         // Missed something yesterday? Open the tough-love screen (once a day).
         if (findMissedYesterday(loadedHabits, loadedCheckins).length > 0 && !(await toughLoveSeenToday())) {
           router.push('/tough-love');
@@ -33,8 +41,14 @@ export default function HabitListScreen() {
     }, [])
   );
 
-  async function handleToggle(habitId: string) {
-    setCheckins(await toggleCheckin(habitId, new Date()));
+  async function answer(habitId: string, status: DayStatus) {
+    const result = await setDayStatus(habitId, new Date(), status);
+    setCheckins(result.checkins);
+    setMisses(result.misses);
+    // Said "No"? Time for some tough love.
+    if (status === 'missed') {
+      router.push({ pathname: '/tough-love', params: { habitId } });
+    }
   }
 
   const today = new Date();
@@ -62,6 +76,7 @@ export default function HabitListScreen() {
         renderItem={({ item }) => {
           const due = isDueOn(item, today);
           const done = isDone(checkins, item.id, today);
+          const missed = isDone(misses, item.id, today);
           return (
             <View style={styles.card}>
               {/* Tap the name area to edit the habit. */}
@@ -73,17 +88,37 @@ export default function HabitListScreen() {
                   </Text>
                 </Pressable>
               </Link>
-              {/* Today's log: tap to mark done (tap again to undo). */}
-              {due ? (
-                <Pressable
-                  style={[styles.logButton, done && styles.logButtonDone]}
-                  onPress={() => handleToggle(item.id)}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: done }}
-                >
-                  <Text style={[styles.logText, done && styles.logTextDone]}>{done ? '✓ Done' : 'Did it?'}</Text>
+              {/* Today's log: "Did it?" with Yes / No. Tap the result to change your answer. */}
+              {!due ? null : done ? (
+                <Pressable style={[styles.logButton, styles.logButtonDone]} onPress={() => answer(item.id, null)}>
+                  <Text style={[styles.logText, styles.logTextDone]}>✓ Done</Text>
+                </Pressable>
+              ) : missed ? (
+                <Pressable style={[styles.logButton, styles.logButtonMissed]} onPress={() => answer(item.id, null)}>
+                  <Text style={[styles.logText, styles.logTextDone]}>✗ Missed</Text>
                 </Pressable>
               ) : (
+                <View style={styles.askBox}>
+                  <Text style={styles.askText}>Did it?</Text>
+                  <View style={styles.answerRow}>
+                    <Pressable
+                      style={[styles.answerButton, styles.yesButton]}
+                      onPress={() => answer(item.id, 'done')}
+                      accessibilityLabel={`Yes, I did ${item.name}`}
+                    >
+                      <Text style={styles.answerText}>Yes</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.answerButton, styles.noButton]}
+                      onPress={() => answer(item.id, 'missed')}
+                      accessibilityLabel={`No, I didn't do ${item.name}`}
+                    >
+                      <Text style={styles.answerText}>No</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+              {due ? null : (
                 <Text style={styles.restDay}>Rest day</Text>
               )}
             </View>
@@ -120,6 +155,14 @@ const styles = StyleSheet.create({
   logButtonDone: { backgroundColor: '#16a34a', borderColor: '#16a34a' },
   logText: { color: '#2563eb', fontWeight: '600' },
   logTextDone: { color: '#fff' },
+  logButtonMissed: { backgroundColor: '#ef4444', borderColor: '#ef4444' },
+  askBox: { alignItems: 'center' },
+  askText: { color: '#2563eb', fontWeight: '600', marginBottom: 6 },
+  answerRow: { flexDirection: 'row', gap: 8 },
+  answerButton: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20 },
+  yesButton: { backgroundColor: '#16a34a' },
+  noButton: { backgroundColor: '#ef4444' },
+  answerText: { color: '#fff', fontWeight: '700' },
   restDay: { color: '#9ca3af', fontSize: 13 },
   name: { fontSize: 17, fontWeight: '600' },
   meta: { fontSize: 14, color: '#666', marginTop: 4 },

@@ -8,6 +8,8 @@ import { Habit } from './habit';
 
 const CHECKINS_KEY = 'checkins.v1';
 const TOUGH_LOVE_SEEN_KEY = 'toughLoveSeen.v1';
+// Days you answered "No" (same shape as check-ins).
+const MISSES_KEY = 'misses.v1';
 
 export type Checkins = Record<string, string[]>;
 
@@ -28,7 +30,15 @@ export function isDueOn(habit: Habit, date: Date): boolean {
 }
 
 export async function loadCheckins(): Promise<Checkins> {
-  const raw = await AsyncStorage.getItem(CHECKINS_KEY);
+  return loadDateLists(CHECKINS_KEY);
+}
+
+export async function loadMisses(): Promise<Checkins> {
+  return loadDateLists(MISSES_KEY);
+}
+
+async function loadDateLists(storageKey: string): Promise<Checkins> {
+  const raw = await AsyncStorage.getItem(storageKey);
   if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -58,10 +68,35 @@ export async function toggleCheckin(habitId: string, date: Date): Promise<Checki
   return checkins;
 }
 
+export type DayStatus = 'done' | 'missed' | null;
+
+// Records your Yes/No answer for a day. null clears the answer.
+export async function setDayStatus(
+  habitId: string,
+  date: Date,
+  status: DayStatus
+): Promise<{ checkins: Checkins; misses: Checkins }> {
+  const [checkins, misses] = await Promise.all([loadCheckins(), loadMisses()]);
+  const key = dateKey(date);
+  checkins[habitId] = (checkins[habitId] ?? []).filter((d) => d !== key);
+  misses[habitId] = (misses[habitId] ?? []).filter((d) => d !== key);
+  if (status === 'done') checkins[habitId].push(key);
+  if (status === 'missed') misses[habitId].push(key);
+  await Promise.all([
+    AsyncStorage.setItem(CHECKINS_KEY, JSON.stringify(checkins)),
+    AsyncStorage.setItem(MISSES_KEY, JSON.stringify(misses)),
+  ]);
+  return { checkins, misses };
+}
+
 export async function removeCheckins(habitId: string): Promise<void> {
-  const checkins = await loadCheckins();
+  const [checkins, misses] = await Promise.all([loadCheckins(), loadMisses()]);
   delete checkins[habitId];
-  await AsyncStorage.setItem(CHECKINS_KEY, JSON.stringify(checkins));
+  delete misses[habitId];
+  await Promise.all([
+    AsyncStorage.setItem(CHECKINS_KEY, JSON.stringify(checkins)),
+    AsyncStorage.setItem(MISSES_KEY, JSON.stringify(misses)),
+  ]);
 }
 
 // Habits that were due yesterday, existed yesterday, and weren't logged.

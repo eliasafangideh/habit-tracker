@@ -1,14 +1,15 @@
 // "You missed it" screen: roasts you, then motivates you, out loud.
-// It opens automatically from the home screen when a habit was missed
-// yesterday (once per day).
+// It opens two ways:
+//  - automatically, when a habit was missed yesterday (once per day)
+//  - right away when you tap "No" on a habit (/tough-love?habitId=...)
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 // Text-to-speech: the phone's built-in voice reads text out loud.
 import * as Speech from 'expo-speech';
 // Controls how the app's sound behaves (e.g. whether it obeys the silent switch).
 import { setAudioModeAsync } from 'expo-audio';
-import { findMissedYesterday, loadCheckins, markToughLoveSeen, toggleCheckin, yesterday } from '../lib/checkins';
+import { findMissedYesterday, loadCheckins, markToughLoveSeen, setDayStatus, yesterday } from '../lib/checkins';
 import { Habit } from '../lib/habit';
 import { loadHabits } from '../lib/storage';
 import { buildToughLoveMessage } from '../lib/toughLove';
@@ -16,6 +17,9 @@ import { buildToughLoveMessage } from '../lib/toughLove';
 export default function ToughLoveScreen() {
   const [message, setMessage] = useState<{ roast: string; comeback: string } | null>(null);
   const [missed, setMissed] = useState<Habit[]>([]);
+  // Set when you tapped "No" on a habit: this screen is about TODAY.
+  const { habitId } = useLocalSearchParams<{ habitId?: string }>();
+  const day = habitId ? new Date() : yesterday();
 
   function speak(msg: { roast: string; comeback: string }) {
     Speech.stop();
@@ -23,19 +27,25 @@ export default function ToughLoveScreen() {
   }
 
   async function handleDidIt() {
-    const day = yesterday();
-    for (const habit of missed) await toggleCheckin(habit.id, day);
+    for (const habit of missed) await setDayStatus(habit.id, day, 'done');
     router.back();
   }
 
   useEffect(() => {
     (async () => {
-      const missed = findMissedYesterday(await loadHabits(), await loadCheckins());
+      const habits = await loadHabits();
+      const missed = habitId
+        ? habits.filter((h) => h.id === habitId)
+        : findMissedYesterday(habits, await loadCheckins());
       if (missed.length === 0) return router.back();
       setMissed(missed);
-      const msg = buildToughLoveMessage(missed.map((h) => h.name));
+      const msg = buildToughLoveMessage(
+        missed.map((h) => h.name),
+        habitId ? 'today' : 'yesterday'
+      );
       setMessage(msg);
-      await markToughLoveSeen();
+      // Only the automatic morning check counts as "seen for today".
+      if (!habitId) await markToughLoveSeen();
       // iPhones mute app sounds when the ring/silent switch is on. This
       // screen is meant to be heard, so ask iOS to play it anyway.
       // (Like a video app, it still respects the volume buttons.)
@@ -64,7 +74,9 @@ export default function ToughLoveScreen() {
       </Pressable>
       {/* For when you did it but forgot to log it. */}
       <Pressable style={styles.secondary} onPress={handleDidIt}>
-        <Text style={styles.secondaryText}>Actually, I did it. Log it for yesterday.</Text>
+        <Text style={styles.secondaryText}>
+          Actually, I did it. Log it for {habitId ? 'today' : 'yesterday'}.
+        </Text>
       </Pressable>
     </View>
   );
