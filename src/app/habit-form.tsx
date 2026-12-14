@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { ALL_DAYS, DAY_LABELS, HabitErrors, NAME_MAX_LENGTH, Period, to12Hour, to24Hour, validateHabit } from '../lib/habit';
 import { addHabit, deleteHabit, getHabit, updateHabit } from '../lib/storage';
+import { removeCheckins } from '../lib/checkins';
 import { cancelHabitReminders, ensureNotificationPermission, scheduleHabitReminders } from '../lib/notifications';
 
 export default function HabitFormScreen() {
@@ -86,6 +87,7 @@ export default function HabitFormScreen() {
         onPress: async () => {
           await deleteHabit(id);
           await cancelHabitReminders(id).catch(() => {}); // a leftover reminder is harmless
+          await removeCheckins(id);
           router.back();
         },
       },

@@ -1,0 +1,76 @@
+// "You missed it" screen: roasts you, then motivates you, out loud.
+// It opens automatically from the home screen when a habit was missed
+// yesterday (once per day).
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+// Text-to-speech: the phone's built-in voice reads text out loud.
+import * as Speech from 'expo-speech';
+import { findMissedYesterday, loadCheckins, markToughLoveSeen, toggleCheckin, yesterday } from '../lib/checkins';
+import { Habit } from '../lib/habit';
+import { loadHabits } from '../lib/storage';
+import { buildToughLoveMessage } from '../lib/toughLove';
+
+export default function ToughLoveScreen() {
+  const [message, setMessage] = useState<{ roast: string; comeback: string } | null>(null);
+  const [missed, setMissed] = useState<Habit[]>([]);
+
+  function speak(msg: { roast: string; comeback: string }) {
+    Speech.stop();
+    Speech.speak(`${msg.roast} ... ${msg.comeback}`, { rate: 1.0, pitch: 0.9 });
+  }
+
+  async function handleDidIt() {
+    const day = yesterday();
+    for (const habit of missed) await toggleCheckin(habit.id, day);
+    router.back();
+  }
+
+  useEffect(() => {
+    (async () => {
+      const missed = findMissedYesterday(await loadHabits(), await loadCheckins());
+      if (missed.length === 0) return router.back();
+      setMissed(missed);
+      const msg = buildToughLoveMessage(missed.map((h) => h.name));
+      setMessage(msg);
+      await markToughLoveSeen();
+      speak(msg);
+    })();
+    // Stop talking if the screen closes mid-sentence.
+    return () => {
+      Speech.stop();
+    };
+  }, []);
+
+  if (!message) return <View style={styles.container} />;
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.kicker}>YOU MISSED IT</Text>
+      <Text style={styles.roast}>{message.roast}</Text>
+      <Text style={styles.comeback}>{message.comeback}</Text>
+
+      <Pressable style={styles.secondary} onPress={() => speak(message)}>
+        <Text style={styles.secondaryText}>🔊 Play again</Text>
+      </Pressable>
+      <Pressable style={styles.primary} onPress={() => router.back()}>
+        <Text style={styles.primaryText}>I'm back on it</Text>
+      </Pressable>
+      {/* For when you did it but forgot to log it. */}
+      <Pressable style={styles.secondary} onPress={handleDidIt}>
+        <Text style={styles.secondaryText}>Actually, I did it. Log it for yesterday.</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#111', padding: 28, justifyContent: 'center' },
+  kicker: { color: '#ef4444', fontSize: 14, fontWeight: '800', letterSpacing: 2, marginBottom: 16 },
+  roast: { color: '#fff', fontSize: 28, fontWeight: '800', lineHeight: 36 },
+  comeback: { color: '#d1d5db', fontSize: 20, marginTop: 20, lineHeight: 28 },
+  secondary: { marginTop: 40, padding: 14, alignItems: 'center' },
+  secondaryText: { color: '#9ca3af', fontSize: 16 },
+  primary: { marginTop: 8, backgroundColor: '#ef4444', padding: 16, borderRadius: 12, alignItems: 'center' },
+  primaryText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+});

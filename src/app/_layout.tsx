@@ -18,6 +18,7 @@ export default function RootLayout() {
       <Stack>
         <Stack.Screen name="index" options={{ title: 'My Habits' }} />
         <Stack.Screen name="habit-form" options={{ presentation: 'modal', title: 'Habit' }} />
+        <Stack.Screen name="tough-love" options={{ presentation: 'fullScreenModal', headerShown: false }} />
       </Stack>
     </>
   );
