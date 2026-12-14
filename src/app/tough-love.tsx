@@ -12,7 +12,7 @@ import { setAudioModeAsync } from 'expo-audio';
 import { findMissedYesterday, loadCheckins, markToughLoveSeen, setDayStatus, yesterday } from '../lib/checkins';
 import { Habit } from '../lib/habit';
 import { loadHabits } from '../lib/storage';
-import { buildToughLoveMessage } from '../lib/toughLove';
+import { buildToughLoveMessage, pickToughLoveVoice } from '../lib/toughLove';
 
 export default function ToughLoveScreen() {
   const [message, setMessage] = useState<{ roast: string; comeback: string } | null>(null);
@@ -20,10 +20,12 @@ export default function ToughLoveScreen() {
   // Set when you tapped "No" on a habit: this screen is about TODAY.
   const { habitId } = useLocalSearchParams<{ habitId?: string }>();
   const day = habitId ? new Date() : yesterday();
+  const [voice, setVoice] = useState<string | undefined>();
 
-  function speak(msg: { roast: string; comeback: string }) {
+  function speak(msg: { roast: string; comeback: string }, voiceId = voice) {
     Speech.stop();
-    Speech.speak(`${msg.roast} ... ${msg.comeback}`, { rate: 1.0, pitch: 0.9 });
+    // A deeper pitch and slightly slower pace sound more commanding.
+    Speech.speak(`${msg.roast} ... ${msg.comeback}`, { voice: voiceId, rate: 0.95, pitch: 0.8 });
   }
 
   async function handleDidIt() {
@@ -50,7 +52,9 @@ export default function ToughLoveScreen() {
       // screen is meant to be heard, so ask iOS to play it anyway.
       // (Like a video app, it still respects the volume buttons.)
       await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
-      speak(msg);
+      const voiceId = pickToughLoveVoice(await Speech.getAvailableVoicesAsync().catch(() => []));
+      setVoice(voiceId);
+      speak(msg, voiceId);
     })();
     // Stop talking if the screen closes mid-sentence.
     return () => {
