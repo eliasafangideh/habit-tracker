@@ -2,10 +2,10 @@
 // an existing habit; otherwise we are creating a new one.
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { colors } from '../lib/theme';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { ALL_DAYS, DAY_LABELS, HabitErrors, NAME_MAX_LENGTH, Period, to12Hour, to24Hour, validateHabit } from '../lib/habit';
 import { addHabit, deleteHabit, getHabit, updateHabit } from '../lib/storage';
-import { removeCheckins } from '../lib/checkins';
 import { cancelHabitReminders, ensureNotificationPermission, scheduleHabitReminders } from '../lib/notifications';
 
 export default function HabitFormScreen() {
@@ -23,14 +23,19 @@ export default function HabitFormScreen() {
   // When editing, load the existing habit into the form fields.
   useEffect(() => {
     if (!isEditing) return;
-    getHabit(id).then((habit) => {
-      if (!habit) return router.back();
-      setName(habit.name);
-      setDays(habit.days);
-      const { time, period } = to12Hour(habit.reminderTime);
-      setReminderTime(time);
-      setPeriod(period);
-    });
+    getHabit(id)
+      .then((habit) => {
+        if (!habit) return router.back();
+        setName(habit.name);
+        setDays(habit.days);
+        const { time, period } = to12Hour(habit.reminderTime);
+        setReminderTime(time);
+        setPeriod(period);
+      })
+      .catch(() => {
+        Alert.alert('Could not load habit', 'Check your internet connection and try again.');
+        router.back();
+      });
   }, [id, isEditing]);
 
   function toggleDay(day: number) {
@@ -85,9 +90,13 @@ export default function HabitFormScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
-          await deleteHabit(id);
+          try {
+            await deleteHabit(id); // the database deletes its day log too
+          } catch {
+            Alert.alert('Could not delete', 'Check your internet connection and try again.');
+            return;
+          }
           await cancelHabitReminders(id).catch(() => {}); // a leftover reminder is harmless
-          await removeCheckins(id);
           router.back();
         },
       },
@@ -100,6 +109,8 @@ export default function HabitFormScreen() {
 
       <Text style={styles.label}>Name</Text>
       <TextInput
+        placeholderTextColor={colors.textFaint}
+        keyboardAppearance="dark"
         style={styles.input}
         value={name}
         onChangeText={setName}
@@ -133,6 +144,8 @@ export default function HabitFormScreen() {
       <Text style={styles.label}>Reminder time</Text>
       <View style={styles.timeRow}>
         <TextInput
+        placeholderTextColor={colors.textFaint}
+        keyboardAppearance="dark"
           style={[styles.input, styles.timeInput]}
           value={reminderTime}
           onChangeText={setReminderTime}
@@ -149,7 +162,7 @@ export default function HabitFormScreen() {
       {errors.reminderTime && <Text style={styles.error}>{errors.reminderTime}</Text>}
 
       <Pressable style={[styles.button, saving && styles.disabled]} onPress={handleSave} disabled={saving}>
-        <Text style={styles.buttonText}>{saving ? 'Saving…' : 'Save'}</Text>
+        <Text style={styles.buttonText}>{saving ? 'SAVING…' : 'SAVE'}</Text>
       </Pressable>
 
       {isEditing && (
@@ -162,21 +175,21 @@ export default function HabitFormScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20 },
-  label: { fontSize: 15, fontWeight: '600', marginTop: 20, marginBottom: 8 },
-  input: { borderWidth: 1, borderColor: '#d0d4da', borderRadius: 10, padding: 12, fontSize: 16, backgroundColor: '#fff' },
-  hint: { fontSize: 12, color: '#888', marginTop: 4, alignSelf: 'flex-end' },
-  error: { color: '#c62828', marginTop: 6 },
+  container: { padding: 20, flexGrow: 1, backgroundColor: colors.bg },
+  label: { fontSize: 12, fontWeight: '800', letterSpacing: 1.5, color: colors.textMuted, marginTop: 24, marginBottom: 8, textTransform: 'uppercase' },
+  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14, fontSize: 16, color: colors.text, backgroundColor: colors.surface },
+  hint: { fontSize: 12, color: colors.textFaint, marginTop: 4, alignSelf: 'flex-end' },
+  error: { color: colors.danger, marginTop: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   timeInput: { width: 100 },
-  chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: '#d0d4da' },
-  chipOn: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  chipText: { color: '#333' },
+  chip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { color: colors.textMuted },
   chipTextOn: { color: '#fff', fontWeight: '600' },
-  button: { marginTop: 32, backgroundColor: '#2563eb', padding: 16, borderRadius: 12, alignItems: 'center' },
+  button: { marginTop: 32, backgroundColor: colors.accent, padding: 18, borderRadius: 14, alignItems: 'center' },
   disabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontSize: 17, fontWeight: '600' },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 1.5 },
   deleteButton: { marginTop: 16, padding: 16, alignItems: 'center' },
-  deleteText: { color: '#c62828', fontSize: 16 },
+  deleteText: { color: colors.danger, fontSize: 16 },
 });

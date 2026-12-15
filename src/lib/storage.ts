@@ -1,59 +1,78 @@
-// Saves and loads habits on the device using AsyncStorage,
-// a simple key-value store (like a small saved-settings file).
-// Everything is stored as one JSON string under a single key.
+// Saves and loads habits in the Supabase database (the "habits" table).
+//
+// We never send a user id from the app: the database fills it in from
+// your login token, and Row Level Security only lets you see your own rows.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Habit, HabitInput, isHabit, normalizeTime } from './habit';
+import { supabase } from './supabase';
 
-const STORAGE_KEY = 'habits.v1';
+// Database columns use snake_case; the app uses camelCase. This is one row
+// as the database returns it.
+type HabitRow = { id: string; name: string; days: number[]; reminder_time: string; created_at: string };
+const COLUMNS = 'id, name, days, reminder_time, created_at';
+
+function fromRow(row: HabitRow): Habit {
+  return { id: row.id, name: row.name, days: row.days, reminderTime: row.reminder_time, createdAt: row.created_at };
+}
+
+// Same clean-up as before: trim the name, remove duplicate days, pad the time.
+function clean(input: HabitInput) {
+  return {
+    name: input.name.trim(),
+    days: [...new Set(input.days)].sort(),
+    reminder_time: normalizeTime(input.reminderTime),
+  };
+}
 
 export async function loadHabits(): Promise<Habit[]> {
-  const raw = await AsyncStorage.getItem(STORAGE_KEY);
+  const { data, error } = await supabase.from('habits').select(COLUMNS).order('created_at');
+  if (error) throw error;
+  // Still don't trust data blindly: skip anything malformed instead of crashing.
+  return (data as HabitRow[]).map(fromRow).filter(isHabit);
+}
+
+export async function getHabit(id: string): Promise<Habit | undefined> {
+  const { data, error } = await supabase.from('habits').select(COLUMNS).eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data ? fromRow(data as HabitRow) : undefined;
+}
+
+export async function addHabit(input: HabitInput): Promise<Habit> {
+  // .select().single() asks the database to send back the row it created,
+  // including the id and created_at it generated.
+  const { data, error } = await supabase.from('habits').insert(clean(input)).select(COLUMNS).single();
+  if (error) throw error;
+  return fromRow(data as HabitRow);
+}
+
+// Returns the updated habit, or undefined if no habit has that id.
+export async function updateHabit(id: string, input: HabitInput): Promise<Habit | undefined> {
+  const { data, error } = await supabase
+    .from('habits')
+    .update(clean(input))
+    .eq('id', id)
+    .select(COLUMNS)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? fromRow(data as HabitRow) : undefined;
+}
+
+// Its day log rows are deleted by the database too ("on delete cascade").
+export async function deleteHabit(id: string): Promise<void> {
+  const { error } = await supabase.from('habits').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ---- Old phone-only data (phase 1), used once to move it to Supabase ----
+export const LOCAL_HABITS_KEY = 'habits.v1';
+
+export async function loadLocalHabits(): Promise<Habit[]> {
+  const raw = await AsyncStorage.getItem(LOCAL_HABITS_KEY);
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isHabit) : [];
   } catch {
-    return []; // corrupted data: start fresh rather than crash
+    return [];
   }
-}
-
-async function saveHabits(habits: Habit[]): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
-}
-
-export async function getHabit(id: string): Promise<Habit | undefined> {
-  return (await loadHabits()).find((h) => h.id === id);
-}
-
-function clean(input: HabitInput): HabitInput {
-  return {
-    name: input.name.trim(),
-    days: [...new Set(input.days)].sort(),
-    reminderTime: normalizeTime(input.reminderTime),
-  };
-}
-
-export async function addHabit(input: HabitInput): Promise<Habit> {
-  const habits = await loadHabits();
-  const habit: Habit = {
-    ...clean(input),
-    // Good enough for local-only IDs. The database will create real IDs in phase 2.
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    createdAt: new Date().toISOString(),
-  };
-  await saveHabits([...habits, habit]);
-  return habit;
-}
-
-// Returns the updated habit, or undefined if no habit has that id.
-export async function updateHabit(id: string, input: HabitInput): Promise<Habit | undefined> {
-  const habits = await loadHabits();
-  const updated = habits.map((h) => (h.id === id ? { ...h, ...clean(input) } : h));
-  await saveHabits(updated);
-  return updated.find((h) => h.id === id);
-}
-
-export async function deleteHabit(id: string): Promise<void> {
-  const habits = await loadHabits();
-  await saveHabits(habits.filter((h) => h.id !== id));
 }

@@ -1,17 +1,19 @@
-// The daily log: which days you did each habit ("check-ins").
-// Stored on the phone with AsyncStorage, like habits. In phase 3 this
-// moves to Supabase.
+// The daily log: for each habit and day, did you do it ("done") or not
+// ("missed")? Stored in the Supabase "day_logs" table, one row per habit per day.
 //
-// Shape on disk: { "<habitId>": ["2026-12-13", "2026-12-14", ...] }
+// In the app we keep the same simple shape as before:
+//   { "<habitId>": ["2026-12-13", "2026-12-14", ...] }
+// one of those for "done" days (checkins) and one for "missed" days (misses).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Habit } from './habit';
+import { supabase } from './supabase';
 
-const CHECKINS_KEY = 'checkins.v1';
+// Still on the phone: "already showed tough love today" is a device thing.
 const TOUGH_LOVE_SEEN_KEY = 'toughLoveSeen.v1';
-// Days you answered "No" (same shape as check-ins).
-const MISSES_KEY = 'misses.v1';
 
 export type Checkins = Record<string, string[]>;
+export type DayLogs = { checkins: Checkins; misses: Checkins };
+export type DayStatus = 'done' | 'missed' | null;
 
 // A calendar day in YOUR time zone, as "YYYY-MM-DD".
 // (toISOString() would use UTC, which can be a different day at night.)
@@ -29,74 +31,38 @@ export function isDueOn(habit: Habit, date: Date): boolean {
   return habit.days.includes(date.getDay()); // getDay(): 0 = Sunday, matching our days
 }
 
-export async function loadCheckins(): Promise<Checkins> {
-  return loadDateLists(CHECKINS_KEY);
-}
+type DayLogRow = { habit_id: string; day: string; status: 'done' | 'missed' };
 
-export async function loadMisses(): Promise<Checkins> {
-  return loadDateLists(MISSES_KEY);
-}
-
-async function loadDateLists(storageKey: string): Promise<Checkins> {
-  const raw = await AsyncStorage.getItem(storageKey);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-    // Don't trust stored data blindly: keep only lists of date strings.
-    const clean: Checkins = {};
-    for (const [id, dates] of Object.entries(parsed)) {
-      if (Array.isArray(dates)) clean[id] = dates.filter((d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d));
-    }
-    return clean;
-  } catch {
-    return {};
+// Loads your whole log (done + missed) in one request.
+export async function loadDayLogs(): Promise<DayLogs> {
+  const { data, error } = await supabase.from('day_logs').select('habit_id, day, status');
+  if (error) throw error;
+  const logs: DayLogs = { checkins: {}, misses: {} };
+  for (const row of data as DayLogRow[]) {
+    const bucket = row.status === 'done' ? logs.checkins : logs.misses;
+    (bucket[row.habit_id] ??= []).push(row.day);
   }
+  return logs;
+}
+
+export async function loadCheckins(): Promise<Checkins> {
+  return (await loadDayLogs()).checkins;
 }
 
 export function isDone(checkins: Checkins, habitId: string, date: Date): boolean {
   return checkins[habitId]?.includes(dateKey(date)) ?? false;
 }
 
-// Marks a habit done for a day, or un-marks it if it was already done.
-export async function toggleCheckin(habitId: string, date: Date): Promise<Checkins> {
-  const checkins = await loadCheckins();
-  const key = dateKey(date);
-  const dates = checkins[habitId] ?? [];
-  checkins[habitId] = dates.includes(key) ? dates.filter((d) => d !== key) : [...dates, key];
-  await AsyncStorage.setItem(CHECKINS_KEY, JSON.stringify(checkins));
-  return checkins;
-}
-
-export type DayStatus = 'done' | 'missed' | null;
-
 // Records your Yes/No answer for a day. null clears the answer.
-export async function setDayStatus(
-  habitId: string,
-  date: Date,
-  status: DayStatus
-): Promise<{ checkins: Checkins; misses: Checkins }> {
-  const [checkins, misses] = await Promise.all([loadCheckins(), loadMisses()]);
-  const key = dateKey(date);
-  checkins[habitId] = (checkins[habitId] ?? []).filter((d) => d !== key);
-  misses[habitId] = (misses[habitId] ?? []).filter((d) => d !== key);
-  if (status === 'done') checkins[habitId].push(key);
-  if (status === 'missed') misses[habitId].push(key);
-  await Promise.all([
-    AsyncStorage.setItem(CHECKINS_KEY, JSON.stringify(checkins)),
-    AsyncStorage.setItem(MISSES_KEY, JSON.stringify(misses)),
-  ]);
-  return { checkins, misses };
-}
-
-export async function removeCheckins(habitId: string): Promise<void> {
-  const [checkins, misses] = await Promise.all([loadCheckins(), loadMisses()]);
-  delete checkins[habitId];
-  delete misses[habitId];
-  await Promise.all([
-    AsyncStorage.setItem(CHECKINS_KEY, JSON.stringify(checkins)),
-    AsyncStorage.setItem(MISSES_KEY, JSON.stringify(misses)),
-  ]);
+export async function setDayStatus(habitId: string, date: Date, status: DayStatus): Promise<DayLogs> {
+  const day = dateKey(date);
+  const { error } =
+    status === null
+      ? await supabase.from('day_logs').delete().eq('habit_id', habitId).eq('day', day)
+      : // "upsert" = insert, or update if a row for this habit + day already exists.
+        await supabase.from('day_logs').upsert({ habit_id: habitId, day, status }, { onConflict: 'habit_id,day' });
+  if (error) throw error;
+  return loadDayLogs();
 }
 
 // Habits that were due yesterday, existed yesterday, and weren't logged.
@@ -115,4 +81,24 @@ export async function toughLoveSeenToday(now: Date = new Date()): Promise<boolea
 
 export async function markToughLoveSeen(now: Date = new Date()): Promise<void> {
   await AsyncStorage.setItem(TOUGH_LOVE_SEEN_KEY, dateKey(now));
+}
+
+// ---- Old phone-only log (before phase 2), used once to move it to Supabase ----
+export const LOCAL_CHECKINS_KEY = 'checkins.v1';
+export const LOCAL_MISSES_KEY = 'misses.v1';
+
+export async function loadLocalDateLists(storageKey: string): Promise<Checkins> {
+  const raw = await AsyncStorage.getItem(storageKey);
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const clean: Checkins = {};
+    for (const [id, dates] of Object.entries(parsed)) {
+      if (Array.isArray(dates)) clean[id] = dates.filter((d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d));
+    }
+    return clean;
+  } catch {
+    return {};
+  }
 }

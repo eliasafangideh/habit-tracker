@@ -93,3 +93,8 @@ export async function resyncAllReminders(habits: Habit[]): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
   for (const habit of habits) await scheduleHabitReminders(habit);
 }
+
+// Used on log out.
+export async function cancelAllReminders(): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
+}

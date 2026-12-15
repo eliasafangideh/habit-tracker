@@ -3,16 +3,15 @@
 //  - automatically, when a habit was missed yesterday (once per day)
 //  - right away when you tap "No" on a habit (/tough-love?habitId=...)
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-// Text-to-speech: the phone's built-in voice reads text out loud.
-import * as Speech from 'expo-speech';
-// Controls how the app's sound behaves (e.g. whether it obeys the silent switch).
-import { setAudioModeAsync } from 'expo-audio';
+import { useVoice } from '../lib/useVoice';
+import { MuteButton } from '../components/MuteButton';
+import { colors } from '../lib/theme';
 import { findMissedYesterday, loadCheckins, markToughLoveSeen, setDayStatus, yesterday } from '../lib/checkins';
 import { Habit } from '../lib/habit';
 import { loadHabits } from '../lib/storage';
-import { buildToughLoveMessage, pickToughLoveVoice } from '../lib/toughLove';
+import { buildToughLoveMessage } from '../lib/toughLove';
 
 export default function ToughLoveScreen() {
   const [message, setMessage] = useState<{ roast: string; comeback: string } | null>(null);
@@ -20,25 +19,27 @@ export default function ToughLoveScreen() {
   // Set when you tapped "No" on a habit: this screen is about TODAY.
   const { habitId } = useLocalSearchParams<{ habitId?: string }>();
   const day = habitId ? new Date() : yesterday();
-  const [voice, setVoice] = useState<string | undefined>();
-
-  function speak(msg: { roast: string; comeback: string }, voiceId = voice) {
-    Speech.stop();
-    // A deeper pitch and slightly slower pace sound more commanding.
-    Speech.speak(`${msg.roast} ... ${msg.comeback}`, { voice: voiceId, rate: 0.95, pitch: 0.8 });
-  }
+  // Speaks with the AI voice, or the phone's voice as a backup (see src/lib/useVoice.ts).
+  const { say, replay, voiceNote, muted, toggleMute } = useVoice();
 
   async function handleDidIt() {
-    for (const habit of missed) await setDayStatus(habit.id, day, 'done');
+    try {
+      for (const habit of missed) await setDayStatus(habit.id, day, 'done');
+    } catch {
+      return Alert.alert('Not saved', 'Could not log it. Check your internet connection and try again.');
+    }
     router.back();
   }
 
   useEffect(() => {
     (async () => {
-      const habits = await loadHabits();
-      const missed = habitId
-        ? habits.filter((h) => h.id === habitId)
-        : findMissedYesterday(habits, await loadCheckins());
+      let missed: Habit[];
+      try {
+        const habits = await loadHabits();
+        missed = habitId ? habits.filter((h) => h.id === habitId) : findMissedYesterday(habits, await loadCheckins());
+      } catch {
+        return router.back(); // offline: skip the roast rather than show a broken screen
+      }
       if (missed.length === 0) return router.back();
       setMissed(missed);
       const msg = buildToughLoveMessage(
@@ -48,18 +49,8 @@ export default function ToughLoveScreen() {
       setMessage(msg);
       // Only the automatic morning check counts as "seen for today".
       if (!habitId) await markToughLoveSeen();
-      // iPhones mute app sounds when the ring/silent switch is on. This
-      // screen is meant to be heard, so ask iOS to play it anyway.
-      // (Like a video app, it still respects the volume buttons.)
-      await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
-      const voiceId = pickToughLoveVoice(await Speech.getAvailableVoicesAsync().catch(() => []));
-      setVoice(voiceId);
-      speak(msg, voiceId);
+      say(`${msg.roast} ${msg.comeback}`);
     })();
-    // Stop talking if the screen closes mid-sentence.
-    return () => {
-      Speech.stop();
-    };
   }, []);
 
   if (!message) return <View style={styles.container} />;
@@ -70,11 +61,11 @@ export default function ToughLoveScreen() {
       <Text style={styles.roast}>{message.roast}</Text>
       <Text style={styles.comeback}>{message.comeback}</Text>
 
-      <Pressable style={styles.secondary} onPress={() => speak(message)}>
+      <Pressable style={styles.secondary} onPress={replay}>
         <Text style={styles.secondaryText}>🔊 Play again</Text>
       </Pressable>
       <Pressable style={styles.primary} onPress={() => router.back()}>
-        <Text style={styles.primaryText}>I'm back on it</Text>
+        <Text style={styles.primaryText}>I'M BACK ON IT</Text>
       </Pressable>
       {/* For when you did it but forgot to log it. */}
       <Pressable style={styles.secondary} onPress={handleDidIt}>
@@ -82,17 +73,20 @@ export default function ToughLoveScreen() {
           Actually, I did it. Log it for {habitId ? 'today' : 'yesterday'}.
         </Text>
       </Pressable>
+      {voiceNote && <Text style={styles.voiceNote}>{voiceNote}</Text>}
+      <MuteButton muted={muted} onPress={toggleMute} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#111', padding: 28, justifyContent: 'center' },
-  kicker: { color: '#ef4444', fontSize: 14, fontWeight: '800', letterSpacing: 2, marginBottom: 16 },
-  roast: { color: '#fff', fontSize: 28, fontWeight: '800', lineHeight: 36 },
-  comeback: { color: '#d1d5db', fontSize: 20, marginTop: 20, lineHeight: 28 },
+  container: { flex: 1, backgroundColor: colors.bg, padding: 28, justifyContent: 'center' },
+  kicker: { color: colors.danger, fontSize: 13, fontWeight: '900', letterSpacing: 4, marginBottom: 18 },
+  roast: { color: colors.text, fontSize: 30, fontWeight: '900', lineHeight: 38 },
+  comeback: { color: colors.textMuted, fontSize: 19, marginTop: 20, lineHeight: 28 },
   secondary: { marginTop: 40, padding: 14, alignItems: 'center' },
-  secondaryText: { color: '#9ca3af', fontSize: 16 },
-  primary: { marginTop: 8, backgroundColor: '#ef4444', padding: 16, borderRadius: 12, alignItems: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  secondaryText: { color: colors.textMuted, fontSize: 16 },
+  primary: { marginTop: 8, backgroundColor: colors.accent, padding: 18, borderRadius: 14, alignItems: 'center' },
+  primaryText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 1.5 },
+  voiceNote: { color: colors.textFaint, fontSize: 12, marginTop: 24, textAlign: 'center' },
 });

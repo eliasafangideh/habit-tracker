@@ -1,11 +1,11 @@
 // Messages for when you miss a habit: a roast first, then a push to get
 // back on track. "{habit}" is replaced with the habit's name.
 const ROASTS = [
-  'Skipped {habit} {when}? Your couch is very proud of you.',
+  'Skipped it {when}? Your couch is very proud of you.',
   '{habit}? Never heard of it, apparently.',
-  'You had one job {when}: {habit}. One.',
+  "You had one job {when}, and it was {habit}. You didn't do it.",
   'Wow. {habit} got ghosted harder than a bad first date.',
-  'Your excuses for skipping {habit} must be really creative.',
+  'Your excuses for skipping it must be really creative.',
   'Somewhere, {habit} is sitting alone, waiting for you.',
   'You said {habit} was important. Your actions said otherwise.',
 ];
