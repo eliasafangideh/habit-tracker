@@ -10,6 +10,7 @@ import { SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SessionProvider, useSession } from '../lib/auth';
 import { LogoutButton } from '../components/LogoutButton';
+import { PartnersButton } from '../components/PartnersButton';
 import { colors } from '../lib/theme';
 import { loadHabits } from '../lib/storage';
 import { ensureMigrated } from '../lib/migrateLocal';
@@ -65,8 +66,10 @@ function RootNavigator() {
         }}
       >
         <Stack.Protected guard={!!session}>
-          <Stack.Screen name="index" options={{ title: 'My Habits', headerRight: () => <LogoutButton /> }} />
+          <Stack.Screen name="index" options={{ title: 'My Habits', headerLeft: () => <PartnersButton />, headerRight: () => <LogoutButton /> }} />
           <Stack.Screen name="progress" options={{ title: 'Progress' }} />
+          <Stack.Screen name="partners" options={{ title: 'Partners' }} />
+          <Stack.Screen name="partner" options={{ title: 'Partner' }} />
           <Stack.Screen name="habit-form" options={{ presentation: 'modal', title: 'Habit' }} />
           <Stack.Screen name="tough-love" options={{ presentation: 'fullScreenModal', headerShown: false }} />
           <Stack.Screen name="celebrate" options={{ presentation: 'fullScreenModal', headerShown: false }} />

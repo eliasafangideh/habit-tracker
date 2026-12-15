@@ -6,7 +6,7 @@
 // one of those for "done" days (checkins) and one for "missed" days (misses).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Habit } from './habit';
-import { supabase } from './supabase';
+import { currentUserId, supabase } from './supabase';
 import { dateKey } from './dates';
 
 // Still on the phone: "already showed tough love today" is a device thing.
@@ -29,9 +29,13 @@ export function isDueOn(habit: Habit, date: Date): boolean {
 
 type DayLogRow = { habit_id: string; day: string; status: 'done' | 'missed' };
 
-// Loads your whole log (done + missed) in one request.
-export async function loadDayLogs(): Promise<DayLogs> {
-  const { data, error } = await supabase.from('day_logs').select('habit_id, day, status');
+// Loads your whole log (done + missed) in one request. Pass a partner's
+// user id to load theirs instead (read-only).
+export async function loadDayLogs(userId?: string): Promise<DayLogs> {
+  const { data, error } = await supabase
+    .from('day_logs')
+    .select('habit_id, day, status')
+    .eq('user_id', userId ?? (await currentUserId()));
   if (error) throw error;
   const logs: DayLogs = { checkins: {}, misses: {} };
   for (const row of data as DayLogRow[]) {

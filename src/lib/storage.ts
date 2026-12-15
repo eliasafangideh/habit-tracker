@@ -4,7 +4,7 @@
 // your login token, and Row Level Security only lets you see your own rows.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Habit, HabitInput, isHabit, normalizeTime } from './habit';
-import { supabase } from './supabase';
+import { currentUserId, supabase } from './supabase';
 
 // Database columns use snake_case; the app uses camelCase. This is one row
 // as the database returns it.
@@ -24,8 +24,14 @@ function clean(input: HabitInput) {
   };
 }
 
+// Your own habits. (Since phase 4, the database also lets you READ your
+// partners' habits, so we must ask for only ours.)
 export async function loadHabits(): Promise<Habit[]> {
-  const { data, error } = await supabase.from('habits').select(COLUMNS).order('created_at');
+  const { data, error } = await supabase
+    .from('habits')
+    .select(COLUMNS)
+    .eq('user_id', await currentUserId())
+    .order('created_at');
   if (error) throw error;
   // Still don't trust data blindly: skip anything malformed instead of crashing.
   return (data as HabitRow[]).map(fromRow).filter(isHabit);
@@ -75,4 +81,11 @@ export async function loadLocalHabits(): Promise<Habit[]> {
   } catch {
     return [];
   }
+}
+
+// A partner's habits (read-only: the database refuses any change).
+export async function loadHabitsOf(userId: string): Promise<Habit[]> {
+  const { data, error } = await supabase.from('habits').select(COLUMNS).eq('user_id', userId).order('created_at');
+  if (error) throw error;
+  return (data as HabitRow[]).map(fromRow).filter(isHabit);
 }
