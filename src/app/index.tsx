@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../lib/theme';
+import { currentStreak } from '../lib/streaks';
 import { Link, router, useFocusEffect } from 'expo-router';
 import { Habit, describeDays, formatTime } from '../lib/habit';
 import { loadHabits } from '../lib/storage';
@@ -17,6 +18,12 @@ import {
 } from '../lib/checkins';
 import { ensureMigrated } from '../lib/migrateLocal';
 import { describeError, withTimeout } from '../lib/errors';
+
+// "🔥 3-day streak", or a nudge when there isn't one yet.
+function streakLabel(days: number): string {
+  if (days === 0) return 'No streak yet. Start one today.';
+  return `🔥 ${days}-day streak`;
+}
 
 export default function HabitListScreen() {
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -139,13 +146,14 @@ export default function HabitListScreen() {
           const missed = isDone(misses, item.id, today);
           return (
             <View style={styles.card}>
-              {/* Tap the name area to edit the habit. */}
-              <Link href={{ pathname: '/habit-form', params: { id: item.id } }} asChild>
+              {/* Tap the name area to see progress (and edit from there). */}
+              <Link href={{ pathname: '/progress', params: { id: item.id } }} asChild>
                 <Pressable style={styles.cardInfo}>
                   <Text style={styles.name}>{item.name}</Text>
                   <Text style={styles.meta}>
                     {describeDays(item.days)} · {formatTime(item.reminderTime)}
                   </Text>
+                  <Text style={styles.streak}>{streakLabel(currentStreak(item, checkins[item.id] ?? []))}</Text>
                 </Pressable>
               </Link>
               {/* Today's log: "Did it?" with Yes / No. Tap the result to change your answer. */}
@@ -216,6 +224,7 @@ const styles = StyleSheet.create({
   cardInfo: { flex: 1, marginRight: 12 },
   name: { fontSize: 18, fontWeight: '800', color: colors.text },
   meta: { fontSize: 13, color: colors.textMuted, marginTop: 4, letterSpacing: 0.3 },
+  streak: { fontSize: 13, color: colors.accent, marginTop: 6, fontWeight: '700' },
   // Today's answer badges: blue when done, black when missed.
   logButton: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1.5 },
   logButtonDone: { backgroundColor: colors.accent, borderColor: colors.accent },

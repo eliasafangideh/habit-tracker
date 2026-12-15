@@ -7,6 +7,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Habit } from './habit';
 import { supabase } from './supabase';
+import { dateKey } from './dates';
 
 // Still on the phone: "already showed tough love today" is a device thing.
 const TOUGH_LOVE_SEEN_KEY = 'toughLoveSeen.v1';
@@ -15,13 +16,8 @@ export type Checkins = Record<string, string[]>;
 export type DayLogs = { checkins: Checkins; misses: Checkins };
 export type DayStatus = 'done' | 'missed' | null;
 
-// A calendar day in YOUR time zone, as "YYYY-MM-DD".
-// (toISOString() would use UTC, which can be a different day at night.)
-export function dateKey(date: Date): string {
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${m}-${d}`;
-}
+// dateKey lives in dates.ts (no app dependencies, so tests can use it). Re-exported here.
+export { dateKey };
 
 export function yesterday(now: Date = new Date()): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);

@@ -66,6 +66,7 @@ function RootNavigator() {
       >
         <Stack.Protected guard={!!session}>
           <Stack.Screen name="index" options={{ title: 'My Habits', headerRight: () => <LogoutButton /> }} />
+          <Stack.Screen name="progress" options={{ title: 'Progress' }} />
           <Stack.Screen name="habit-form" options={{ presentation: 'modal', title: 'Habit' }} />
           <Stack.Screen name="tough-love" options={{ presentation: 'fullScreenModal', headerShown: false }} />
           <Stack.Screen name="celebrate" options={{ presentation: 'fullScreenModal', headerShown: false }} />
