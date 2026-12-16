@@ -73,6 +73,10 @@ caller's signed login token (`auth.uid()`).
 - Login errors don't reveal whether an email has an account.
 - Logging out clears scheduled reminders so the next user of the device
   doesn't get them.
+- **Account deletion** (App Store requirement) runs in the `delete-account`
+  Edge Function. It identifies the caller from their own JWT (there is no user
+  id parameter to tamper with) and uses the service key that only exists
+  server-side. All user rows are removed by `on delete cascade`.
 
 ## Testing performed
 - The RLS policies and partner functions were run against Postgres 16 with a

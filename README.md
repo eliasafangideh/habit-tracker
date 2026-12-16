@@ -31,7 +31,7 @@ with Row Level Security, and no secret key ships in the app.
   decline, then view each other's habits **read-only**, with a "missed
   yesterday" badge.
 - **Accounts:** email + password sign up and log in; existing on-device data
-  is uploaded on first login.
+  is uploaded on first login; in-app account deletion.
 
 ## Security highlights
 See **[SECURITY.md](SECURITY.md)** for the full review. In short:
@@ -70,6 +70,8 @@ supabase/           SQL schema + RLS (run in order) and the voice Edge Function
    **publishable** key.
 4. (Optional AI voice) Deploy `supabase/functions/tough-love-voice` as an Edge
    Function with **Verify JWT** on, and add the secret `ELEVENLABS_API_KEY`.
+   Deploy `supabase/functions/delete-account` the same way (Verify JWT on) so
+   the in-app **Account → Delete account** works.
 5. `npx expo start`, then scan the QR code with Expo Go.
 
 Run the tests with `npm test`, and type-check with `npm run typecheck`.

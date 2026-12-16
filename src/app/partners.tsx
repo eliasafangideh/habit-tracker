@@ -1,7 +1,9 @@
 // Partners screen: your name, your partners, requests, and invite codes.
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Link, useFocusEffect } from 'expo-router';
+import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
+// Builds links that open this app (a "deep link").
+import * as Linking from 'expo-linking';
 import {
   DISPLAY_NAME_MAX,
   PartnerItem,
@@ -16,14 +18,34 @@ import {
 import { supabase } from '../lib/supabase';
 import { describeError, withTimeout } from '../lib/errors';
 import { colors } from '../lib/theme';
+import { TESTFLIGHT_LINK } from '../lib/config';
+
+// An invite link that opens this app straight to the Partners screen with the
+// code filled in. In a real build it looks like habittracker://partners?code=K7QM2X
+// (the "habittracker" scheme is set in app.json). In Expo Go it's an exp:// link.
+function inviteLink(code: string): string {
+  return Linking.createURL('/partners', { queryParams: { code } });
+}
 
 export default function PartnersScreen() {
+  // Set when the screen was opened from an invite link.
+  const { code: linkCode } = useLocalSearchParams<{ code?: string }>();
   const [items, setItems] = useState<PartnerItem[] | null>(null);
   const [name, setName] = useState('');
   const [savedName, setSavedName] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fromLink, setFromLink] = useState(false);
+
+  // Opened from an invite link? Fill in the code for you.
+  useEffect(() => {
+    const clean = (linkCode ?? '').trim().toUpperCase();
+    if (/^[A-HJ-NP-Z2-9]{6}$/.test(clean)) {
+      setCode(clean);
+      setFromLink(true);
+    }
+  }, [linkCode]);
 
   const load = useCallback(async () => {
     setError(null);
@@ -72,8 +94,18 @@ export default function PartnersScreen() {
 
   function shareCode(item: PartnerItem) {
     Share.share({
-      message: `Be my accountability partner on Habit Tracker! Open the app, go to Partners, and enter my code: ${item.code}`,
+      message:
+        `Be my accountability partner on Habit Tracker! 💪\n\n` +
+        // Only added once you've pasted your TestFlight link in src/lib/config.ts.
+        (TESTFLIGHT_LINK ? `1. Get the app: ${TESTFLIGHT_LINK}\n2. ` : '') +
+        `Tap to join: ${inviteLink(item.code)}\n\n` +
+        `Or open the app, go to Partners, and enter my code: ${item.code}`,
     });
+  }
+
+  // Share just the app (no partner code), for anyone you want to try it.
+  function shareApp() {
+    Share.share({ message: `Try Habit Tracker with me! 💪 Install it here: ${TESTFLIGHT_LINK}` });
   }
 
   function confirmRemove(item: PartnerItem) {
@@ -207,8 +239,15 @@ export default function PartnersScreen() {
         <Text style={styles.buttonText}>CREATE INVITE CODE</Text>
       </Pressable>
 
+      {TESTFLIGHT_LINK !== '' && (
+        <Pressable style={styles.darkButtonWide} onPress={shareApp}>
+          <Text style={styles.buttonText}>SHARE THE APP</Text>
+        </Pressable>
+      )}
+
       {/* Enter a friend's code */}
       <Text style={styles.section}>HAVE A CODE?</Text>
+      {fromLink && <Text style={styles.linkNote}>Code filled in from your invite link. Tap JOIN to send the request.</Text>}
       <View style={styles.row}>
         <TextInput
           placeholderTextColor={colors.textFaint}
@@ -254,10 +293,12 @@ const styles = StyleSheet.create({
   code: { color: colors.text, fontSize: 32, fontWeight: '900', letterSpacing: 8 },
   muted: { color: colors.textMuted, fontSize: 14, marginTop: 4 },
   link: { color: colors.accent, marginTop: 6, fontWeight: '700' },
+  linkNote: { color: colors.accent, fontSize: 14 },
   danger: { color: colors.danger },
   button: { backgroundColor: colors.accent, padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 6 },
   smallButton: { backgroundColor: colors.accent, paddingVertical: 14, paddingHorizontal: 18, borderRadius: 12, alignItems: 'center' },
   darkButton: { backgroundColor: colors.black, borderColor: '#3f3f46', borderWidth: 1, paddingVertical: 14, paddingHorizontal: 18, borderRadius: 12, alignItems: 'center' },
   buttonText: { color: '#fff', fontWeight: '800', letterSpacing: 1.5 },
+  darkButtonWide: { backgroundColor: colors.black, borderColor: '#3f3f46', borderWidth: 1, padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 6 },
   disabled: { opacity: 0.5 },
 });

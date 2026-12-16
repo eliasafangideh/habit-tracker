@@ -76,3 +76,13 @@ export async function signUp(
 export async function signOut(): Promise<void> {
   await supabase.auth.signOut();
 }
+
+// Permanently deletes your account and ALL your data (habits, log, partners).
+// The work happens in the "delete-account" server function, because deleting
+// a login needs a secret key that must never be inside the app.
+export async function deleteAccount(): Promise<void> {
+  const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+  if (error) throw error;
+  // The account is gone; clear the saved session on this phone too.
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+}
